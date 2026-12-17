@@ -3,6 +3,59 @@
 All notable changes to this project are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.16.0]
+
+### Added
+- **Forecast text summary** (`summary_entity` + `summary_attribute`) — shows a
+  descriptive text summary between the current conditions and the sun arc,
+  taken from an entity you choose. Point `summary_entity` at any entity (a
+  text sensor, or your `weather.*` entity when it exposes a summary
+  attribute); when `summary_attribute` is set the value is read from that
+  attribute, otherwise from the entity state. If the resolved text is empty
+  or unavailable the box stays hidden. The editor offers a dynamic dropdown
+  that lists all the entity's string attributes (filtering out units, names
+  and other administrative keys). Thanks @Salman_Banner (HA community).
+- **Wind direction arrows in the forecast graph** — when the plotted
+  attribute is `wind_speed`, a small compass arrow appears above each value,
+  rotated to the day's/hour's wind bearing. Silent fallback if the
+  integration doesn't expose `wind_bearing` in its forecast. Thanks
+  @Salman_Banner (HA community).
+- **New wind detail slots** — the details grid now offers three
+  complementary wind entries:
+  - `wind_bearing` — direction only, shown as a rotated GPS-style arrow
+    (fallback to a compass icon if the bearing isn't numeric).
+  - `wind` — speed with a direction arrow, no text (e.g. `6 km/h ↗`).
+  - `wind_full` — speed + direction arrow + cardinal label (e.g. `6 km/h ↗ (NE)`).
+  All share the same arrow convention as `wind_bearing`, so the four slots
+  can be mixed and matched. The existing `wind_speed` slot is unchanged.
+- **`precipitation_decimals`** — global option for how many decimals to show
+  on precipitation amounts (bars, graph and details). Default `0` (`32 mm`
+  instead of `32.11 mm`). Per-attribute override still works via
+  `{ attribute: precipitation, decimals: N }` in `details`. Thanks
+  @SunnyM-ha (#23).
+- **`weather_background_sky`** — when `weather_background` is on, turn off
+  just the coloured sky to keep your own background / theme behind the
+  weather animations (rain, snow, clouds, stars…). Default `true`
+  (unchanged behaviour). Thanks @ChicoPaulo (#24).
+- **Softer graph fill** — the area under the graph line now uses a vertical
+  gradient that fades out towards the bottom (same look the temperature
+  graph already had), instead of a flat fill with a hard edge.
+
+### Fixed
+- **Weather animations now cover the full card in `weather_background: full`**
+  — in `full` mode, the animated layer (rain, snow, clouds, stars…) was
+  still clipped to the header + sun arc area instead of running across the
+  whole card. Thanks @ChicoPaulo (#24).
+- **pt-PT: `partlycloudy` now reads "Pouco nublado"** instead of the more
+  Brazilian-flavoured "Parcialmente nublado", matching the European
+  Portuguese term used by IPMA and local weather services. Applies to both
+  day and night variants. Thanks @ChicoPaulo (#25).
+
+### Changed
+- **Daily graph has 8 px more vertical breathing room** above the plotted
+  values, so the new wind direction arrows don't collide with the weather
+  icons in the row above.
+
 ## [1.15.0]
 
 ### Added

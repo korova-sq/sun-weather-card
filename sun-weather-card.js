@@ -1,7 +1,7 @@
 /**
  * Sun Weather Card
  * https://github.com/korova-sq/sun-weather-card
- * Version: 1.15.0
+ * Version: 1.16.0
  *
  * A weather card with an animated current-conditions header, a sunrise/sunset
  * arc, and daily/hourly forecasts shown as iOS-style bars or a line graph.
@@ -30,7 +30,7 @@
 // Versione della card: unico punto da aggiornare a ogni release (il banner in
 // console la legge da qui). Ricordarsi di allineare anche il commento "Version:"
 // in testa al file.
-const CARD_VERSION = '1.15.0';
+const CARD_VERSION = '1.16.0';
 
 // Lingue supportate: codice card -> locale usato per date/orari.
 const SUPPORTED_LANGS = {
@@ -173,13 +173,13 @@ const CONDITION_LABELS = {
   },
   pt: {
     'clear-night': 'Céu limpo',
-    'partlycloudy-night': 'Parcialmente nublado',
+    'partlycloudy-night': 'Pouco nublado',
     cloudy: 'Nublado',
     fog: 'Nevoeiro',
     hail: 'Granizo',
     lightning: 'Trovoada',
     'lightning-rainy': 'Trovoada com chuva',
-    partlycloudy: 'Parcialmente nublado',
+    partlycloudy: 'Pouco nublado',
     pouring: 'Chuva forte',
     rainy: 'Chuva',
     snowy: 'Neve',
@@ -288,6 +288,9 @@ class SunWeatherCard extends HTMLElement {
       // decimali temperatura attuale (default 1); decimali previsioni (default 0)
       current_temp_decimals: 1,
       forecast_temp_decimals: 0,
+      // decimali per precipitazioni (mm). Default 0 = "32 mm". Per sovrascrivere
+      // solo nei dettagli, usare {attribute: precipitation, decimals: N}.
+      precipitation_decimals: 0,
       // azione al click sulla card (standard HA). Default: more-info entita' meteo
       tap_action: { action: 'more-info' },
       // layout previsioni giornaliere: 'bars' (righe con barre) o 'graph'
@@ -326,6 +329,9 @@ class SunWeatherCard extends HTMLElement {
       weather_background: 'none',
       // margine trasparente attorno al cielo (px): lascia vedere la cornice
       // della card (es. temi neumorphic inset). 0 = cielo a filo bordo.
+      // mostra il cielo colorato (default true). false = solo le animazioni, utile
+      // per tenere il proprio sfondo/tema sotto le particelle (#24 @ChicoPaulo).
+      weather_background_sky: true,
       weather_background_inset: 0,
       // animazioni meteo (pioggia, neve, nuvole, stelle...). Default off per
       // leggerezza; rispetta "riduci movimento" del sistema.
@@ -333,6 +339,15 @@ class SunWeatherCard extends HTMLElement {
       // icone meteo animate: false = icone statiche (piu' leggere su
       // dispositivi lenti)
       animated_icons: true,
+      // sommario testuale del forecast mostrato tra la condizione corrente
+      // e l'arco del sole (#community Salman_Banner). Due campi:
+      //  - summary_entity: entita' (qualsiasi domain) che fornisce il testo.
+      //    Se non impostata, il box resta nascosto.
+      //  - summary_attribute: nome dell'attributo stringa dell'entita'. Se vuoto,
+      //    si usa lo state dell'entita'.
+      // Se il valore risolto e' vuoto, unavailable o unknown, il box resta nascosto.
+      summary_entity: null,
+      summary_attribute: null,
       ...config,
     };
     // dettagli: se la chiave e' omessa NON mostrare nulla di default
@@ -525,6 +540,20 @@ class SunWeatherCard extends HTMLElement {
           line-height: 1.2;
           white-space: nowrap;
         }
+
+        /* --- Sommario testuale del forecast (#community Salman_Banner) --- */
+        .forecast-summary {
+          font-size: 0.95em;
+          line-height: 1.35;
+          color: var(--secondary-text-color);
+          text-align: left;
+          margin: 2px 0 8px;
+          padding: 0;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+        }
+        ha-card.bg-dark .forecast-summary { color: rgba(255,255,255,0.85); }
 
         /* --- Arco --- */
         .arc-wrap {
@@ -990,6 +1019,8 @@ class SunWeatherCard extends HTMLElement {
           </div>
         </div>
 
+        <div class="forecast-summary" id="forecast-summary" style="display:none"></div>
+
         <div class="arc-wrap">
           <svg class="arc" id="arc-svg" viewBox="0 0 240 64" preserveAspectRatio="xMidYMid meet"></svg>
         </div>
@@ -1411,8 +1442,9 @@ class SunWeatherCard extends HTMLElement {
       if (skyEl) {
         if (skyMode !== 'none' && wStateSky) {
           const sky = this._weatherSky(wStateSky.state, this._isNight(now), now);
+          const showSky = cfg.weather_background_sky !== false; // default true
           skyEl.style.display = '';
-          skyEl.style.background = sky.bg;
+          skyEl.style.background = showSky ? sky.bg : 'transparent';
           const skyInset = Math.max(0, Number(cfg.weather_background_inset) || 0);
           skyEl.style.setProperty('--sky-inset', skyInset + 'px');
           // raggio concentrico: segue il raggio reale della card meno il margine
@@ -1425,15 +1457,16 @@ class SunWeatherCard extends HTMLElement {
           cardEl.classList.add('has-sky');
           // quando la coda del cielo scende sui dettagli, nascondi la lineetta
           // di separazione (altrimenti taglia la dissolvenza)
-          cardEl.classList.toggle('sky-over-details', skyMode === 'header_arc' || skyMode === 'full');
+          cardEl.classList.toggle('sky-over-details', showSky && (skyMode === 'header_arc' || skyMode === 'full'));
           if (skyMode === 'full') {
-            // card interamente cielo: testo chiaro globale come per bg scuro
-            cardEl.classList.toggle('bg-dark', sky.light);
+            // card interamente cielo: testo chiaro globale come per bg scuro,
+            // solo se il cielo viene effettivamente disegnato
+            cardEl.classList.toggle('bg-dark', showSky && sky.light);
             cardEl.classList.remove('sky-light-top', 'sky-light-arc');
           } else {
             // modalita' parziali: schiarisci solo la zona sul cielo
-            cardEl.classList.toggle('sky-light-top', sky.light);
-            cardEl.classList.toggle('sky-light-arc', sky.light && skyMode === 'header_arc');
+            cardEl.classList.toggle('sky-light-top', showSky && sky.light);
+            cardEl.classList.toggle('sky-light-arc', showSky && sky.light && skyMode === 'header_arc');
           }
           const fxEl = this.shadowRoot.getElementById('weather-fx');
           if (fxEl) {
@@ -1473,6 +1506,7 @@ class SunWeatherCard extends HTMLElement {
     if (arcWrap) arcWrap.style.display = (sunStyle !== 'none') ? '' : 'none';
 
     this._renderCurrent(now);
+    this._renderSummary();
     if (sunStyle !== 'none') this._renderSunArc(now);
     this._renderDetails();
     this._updateToggleUI();
@@ -1641,15 +1675,21 @@ class SunWeatherCard extends HTMLElement {
         const effFade = Math.min(fade, h);
         skyEl.style.setProperty('--sky-fade', effFade + 'px');
       }
-      // animazioni: tetto all'header (o arco), mai piu' in basso. Se l'arco e'
-      // tolto (display:none) si ripiega su .current, altrimenti l'altezza
-      // collasserebbe e le particelle (stelle, ecc.) sparirebbero.
+      // animazioni: in modalita' 'full' coprono tutta la card (bug #24); nelle
+      // modalita' parziali restano clampate (Header -> fondo .current; Header+arco
+      // -> fondo .arc-wrap). Se l'arco e' tolto (display:none) si ripiega su
+      // .current, altrimenti l'altezza collasserebbe e le particelle sparirebbero.
       const fxEl = this.shadowRoot.getElementById('weather-fx');
       if (fxEl) {
-        const cb = (mode === 'header')
-          ? (botOf('.current') ?? cr.top)
-          : (botOf('.arc-wrap') ?? botOf('.current') ?? cr.top);
-        const fxh = Math.max(0, (cb - cr.top) - inset);
+        let fxh;
+        if (mode === 'full') {
+          fxh = Math.max(0, cr.height - 2 * inset);
+        } else {
+          const cb = (mode === 'header')
+            ? (botOf('.current') ?? cr.top)
+            : (botOf('.arc-wrap') ?? botOf('.current') ?? cr.top);
+          fxh = Math.max(0, (cb - cr.top) - inset);
+        }
         fxEl.style.height = fxh + 'px';
         fxEl.style.setProperty('--fx-h', fxh + 'px');
         fxEl.style.setProperty('--fx-w', (skyEl.clientWidth || cr.width) + 'px');
@@ -1732,6 +1772,45 @@ class SunWeatherCard extends HTMLElement {
     if (val == null) return '—';
     const dec = this._config.forecast_temp_decimals === 1 ? 1 : 0;
     return dec === 0 ? String(Math.round(val)) : val.toFixed(1);
+  }
+
+  // Risolve il sommario testuale dai due campi `summary_entity` + `summary_attribute`.
+  //   summary_entity vuota / entita' non esistente -> ''
+  //   summary_attribute vuoto -> state dell'entita'
+  //   summary_attribute valorizzato -> attributes[summary_attribute]
+  // Ritorna '' se il valore e' nullo / vuoto / unavailable / unknown.
+  _resolveSummary() {
+    const cfg = this._config;
+    const eid = cfg.summary_entity;
+    if (!eid || typeof eid !== 'string' || !eid.trim()) return '';
+    const st = this._hass && this._hass.states[eid.trim()];
+    if (!st) return '';
+    const attr = cfg.summary_attribute;
+    let raw;
+    if (attr && typeof attr === 'string' && attr.trim()) {
+      raw = st.attributes ? st.attributes[attr.trim()] : undefined;
+    } else {
+      raw = st.state;
+    }
+    if (raw == null) return '';
+    const txt = String(raw).trim();
+    if (!txt) return '';
+    const low = txt.toLowerCase();
+    if (low === 'unavailable' || low === 'unknown' || low === 'none') return '';
+    return txt;
+  }
+
+  _renderSummary() {
+    const el = this.shadowRoot && this.shadowRoot.getElementById('forecast-summary');
+    if (!el) return;
+    const txt = this._resolveSummary();
+    if (!txt) {
+      el.style.display = 'none';
+      el.textContent = '';
+      return;
+    }
+    el.textContent = txt;
+    el.style.display = '';
   }
 
   _renderCurrent(now) {
@@ -1883,6 +1962,14 @@ class SunWeatherCard extends HTMLElement {
       .replace(/'/g, '&#39;');
   }
 
+  // Decimali effettivi per la pioggia: se per-attributo nei details e' impostato
+  // vince quello, altrimenti usa l'opzione globale precipitation_decimals (default 0).
+  _precipDecimals(perAttr) {
+    if (typeof perAttr === 'number') return perAttr;
+    const g = Number(this._config.precipitation_decimals);
+    return Number.isFinite(g) && g >= 0 ? g : 0;
+  }
+
   _renderDetails() {
     const box = this.shadowRoot.getElementById('details');
     if (!box) return;
@@ -1935,9 +2022,26 @@ class SunWeatherCard extends HTMLElement {
         icon: 'mdi:weather-windy',
         val: a.wind_speed != null ? `${round(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}` : null,
       },
-      // slot combinato: velocita' + direzione in un unico elemento
+      // slot combinato: velocita' + direzione, mostrata con una freccia (invece
+      // del vecchio testo "(E)"). Se bearing non e' disponibile come numero,
+      // ripiega sul soffio "mdi:weather-windy" e mostra il testo direzionale.
       wind: {
-        icon: 'mdi:weather-windy',
+        icon: typeof a.wind_bearing === 'number' ? 'mdi:navigation' : 'mdi:weather-windy',
+        rotate: typeof a.wind_bearing === 'number' ? (a.wind_bearing + 180) % 360 : null,
+        val: (() => {
+          const spd = a.wind_speed != null ? `${round(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}` : null;
+          if (typeof a.wind_bearing === 'number') return spd; // la freccia dice la direzione
+          // fallback: nessun bearing numerico -> mostra testo come prima
+          const dir = a.wind_bearing != null ? a.wind_bearing : null;
+          if (spd && dir) return `${spd} (${dir})`;
+          return spd || dir || null;
+        })(),
+      },
+      // slot "completo": freccia + velocita' + direzione testuale (es. "1 km/h (N)").
+      // Utile per chi vuole la massima chiarezza.
+      wind_full: {
+        icon: typeof a.wind_bearing === 'number' ? 'mdi:navigation' : 'mdi:weather-windy',
+        rotate: typeof a.wind_bearing === 'number' ? (a.wind_bearing + 180) % 360 : null,
         val: (() => {
           const spd = a.wind_speed != null ? `${round(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}` : null;
           const dir = a.wind_bearing != null
@@ -1948,8 +2052,10 @@ class SunWeatherCard extends HTMLElement {
         })(),
       },
       wind_bearing: {
-        icon: 'mdi:compass-outline',
-        rotate: typeof a.wind_bearing === 'number' ? a.wind_bearing : null,
+        // freccia GPS coerente con wind / wind_full; +180 perche' il bearing e'
+        // "da dove viene" il vento e per convenzione la freccia punta "dove va"
+        icon: typeof a.wind_bearing === 'number' ? 'mdi:navigation' : 'mdi:compass-outline',
+        rotate: typeof a.wind_bearing === 'number' ? (a.wind_bearing + 180) % 360 : null,
         val: a.wind_bearing != null
           ? (typeof a.wind_bearing === 'number' ? this._bearingToText(a.wind_bearing) : a.wind_bearing)
           : null,
@@ -1960,7 +2066,9 @@ class SunWeatherCard extends HTMLElement {
           let p = null;
           if (today && today.precipitation != null) p = today.precipitation;
           else if (a.precipitation != null) p = a.precipitation;
-          return p != null ? `${p} ${a.precipitation_unit || 'mm'}` : null;
+          if (p == null) return null;
+          const d = this._precipDecimals();
+          return `${this._fmtDetailVal(p, d)} ${a.precipitation_unit || 'mm'}`;
         })(),
       },
       precipitation_probability: {
@@ -2005,6 +2113,13 @@ class SunWeatherCard extends HTMLElement {
           wind_speed:   { ...defs.wind_speed,   val: a.wind_speed != null ? `${round(a.wind_speed, decimals)} ${a.wind_speed_unit || 'km/h'}` : null },
           wind: { ...defs.wind, val: (() => {
             const spd = a.wind_speed != null ? `${round(a.wind_speed, decimals)} ${a.wind_speed_unit || 'km/h'}` : null;
+            if (typeof a.wind_bearing === 'number') return spd;
+            const dir = a.wind_bearing != null ? a.wind_bearing : null;
+            if (spd && dir) return `${spd} (${dir})`;
+            return spd || dir || null;
+          })() },
+          wind_full: { ...defs.wind_full, val: (() => {
+            const spd = a.wind_speed != null ? `${round(a.wind_speed, decimals)} ${a.wind_speed_unit || 'km/h'}` : null;
             const dir = a.wind_bearing != null
               ? (typeof a.wind_bearing === 'number' ? this._bearingToText(a.wind_bearing) : a.wind_bearing)
               : null;
@@ -2016,7 +2131,7 @@ class SunWeatherCard extends HTMLElement {
             if (a.precipitation != null) p = a.precipitation;
             else if (today && today.precipitation != null) p = today.precipitation;
             const unit = a.precipitation_unit || 'mm';
-            return p != null ? `${round(p, decimals)} ${unit}` : null;
+            return p != null ? `${round(p, this._precipDecimals(decimals))} ${unit}` : null;
           })() },
           precipitation_probability: { ...defs.precipitation_probability, val: a.precipitation_probability != null ? `${round(a.precipitation_probability, decimals)} %` : null },
           visibility:   { ...defs.visibility,   val: a.visibility != null ? `${round(a.visibility, decimals)} ${a.visibility_unit || 'km'}` : null },
@@ -2029,7 +2144,7 @@ class SunWeatherCard extends HTMLElement {
         if (!def || def.val == null) return '';
         const rot = def.rotate != null
           ? ` style="transform: rotate(${def.rotate}deg);"` : '';
-        const wide = key === 'wind' ? ' detail-item--wide' : '';
+        const wide = (key === 'wind' || key === 'wind_full') ? ' detail-item--wide' : '';
         return `
           <div class="detail-item${wide}">
             <ha-icon icon="${def.icon}"${rot}></ha-icon>
@@ -2522,7 +2637,7 @@ class SunWeatherCard extends HTMLElement {
         // ce l'ha, cosi' le colonne destre restano allineate
         const hasPrecip = showPrecip && d.precipitation != null && d.precipitation > 0;
         const precipHtml = hasPrecip
-          ? `<span class="f-precip">${d.precipitation} ${precipUnit}</span>`
+          ? `<span class="f-precip">${this._fmtDetailVal(d.precipitation, this._precipDecimals())} ${precipUnit}</span>`
           : (anyPrecip ? '<span class="f-precip">&nbsp;</span>' : '');
 
         if (isTemp) {
@@ -2815,7 +2930,10 @@ class SunWeatherCard extends HTMLElement {
     const yDay = 14;                // etichetta giorno/ora
     const yIcon = 24;              // riga icone (top del box icona)
     const iconSize = 26;
-    const maxLabelH = hourly ? 18 : 26;   // spazio icone -> valore max (piu' aria nel daily)
+    // Spazio tra le icone meteo e il top del grafico. Daily piu' alto (34) per
+    // lasciare respiro alle frecce di direzione vento sopra ogni valore
+    // (#community Salman_Banner). Hourly piu' compatto (18).
+    const maxLabelH = hourly ? 18 : 34;
     const bandTop = yIcon + iconSize + maxLabelH;
     const bandH = hourly ? 34 : 42; // banda temperature (piu' bassa per l'oraria)
     const minLabelH = hasMinRow ? 20 : 6;
@@ -2940,7 +3058,7 @@ class SunWeatherCard extends HTMLElement {
       // UV: solo linea colorata, niente area (eviterebbe colori in conflitto);
       // altri attributi non-temperatura: riempimento primario molto tenue
       if (scaleAttr) areaFill = ' style="fill:none"';
-      else if (!isTemp) areaFill = ' style="fill:var(--primary-color);opacity:0.10"';
+      else if (!isTemp) areaFill = ' style="fill:url(#gPrimaryArea)"';
     }
 
     const dayLabels = days.map((d, i) =>
@@ -2960,6 +3078,21 @@ class SunWeatherCard extends HTMLElement {
       const [px, py] = p;
       return `<text class="g-tmax" x="${px}" y="${py - 9}" text-anchor="middle">${this._graphValLabel(attr, valFor(d))}</text>`;
     }).join('');
+
+    // Frecce di direzione del vento sopra ogni valore del grafico "wind_speed"
+    // (#community Salman_Banner). Mostrate SOLO quando l'attributo del grafico e'
+    // wind_speed e il forecast del giorno espone wind_bearing numerico; altrimenti
+    // niente freccia su quel punto (fallback silenzioso).
+    const windArrows = (attr === 'wind_speed') ? days.map((d, i) => {
+      const p = ptsMax[i];
+      if (!p) return '';
+      if (typeof d.wind_bearing !== 'number') return '';
+      const [px, py] = p;
+      const ang = (d.wind_bearing + 180) % 360;
+      return `<g transform="translate(${px}, ${py - 28}) rotate(${ang.toFixed(1)})">`
+        + `<path d="M 0 -5 L 3.5 4 L 0 1.5 L -3.5 4 Z" fill="var(--secondary-text-color)" opacity="0.75"/>`
+        + `</g>`;
+    }).join('') : '';
 
     const minLabels = hasMinRow ? days.map((d, i) => {
       const [px, py] = ptsMin[i];
@@ -2982,12 +3115,12 @@ class SunWeatherCard extends HTMLElement {
             const bx = (x(i) - barW / 2).toFixed(1);
             const by = (barBottom - bh).toFixed(1);
             return `<rect x="${bx}" y="${by}" width="${barW}" height="${bh.toFixed(1)}" rx="2.5" fill="#4d9de0" opacity="0.85" />`
-              + `<text class="g-precip" x="${x(i)}" y="${h - 3}" text-anchor="middle">${d.precipitation} ${precipUnit}</text>`;
+              + `<text class="g-precip" x="${x(i)}" y="${h - 3}" text-anchor="middle">${this._fmtDetailVal(d.precipitation, this._precipDecimals())} ${precipUnit}</text>`;
           }).join('');
         })()
       : days.map((d, i) => {
           if (d.precipitation == null || d.precipitation <= 0) return '';
-          return `<text class="g-precip" x="${x(i)}" y="${h - 6}" text-anchor="middle">${d.precipitation} ${precipUnit}</text>`;
+          return `<text class="g-precip" x="${x(i)}" y="${h - 6}" text-anchor="middle">${this._fmtDetailVal(d.precipitation, this._precipDecimals())} ${precipUnit}</text>`;
         }).join(''));
 
 
@@ -3014,6 +3147,10 @@ class SunWeatherCard extends HTMLElement {
             <stop offset="0%" stop-color="#ff7a59" stop-opacity="0.28"/>
             <stop offset="100%" stop-color="#ff7a59" stop-opacity="0"/>
           </linearGradient>
+          <linearGradient id="gPrimaryArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--primary-color)" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="var(--primary-color)" stop-opacity="0"/>
+          </linearGradient>
           ${gradMax}${gradMin}
         </defs>
         ${dayLabels}
@@ -3023,6 +3160,7 @@ class SunWeatherCard extends HTMLElement {
         ${lineMinSvg}
         ${dotsMax}${dotsMin}
         ${maxLabels}${minLabels}
+        ${windArrows}
         ${precipLabels}
       </svg>
     `;
@@ -3066,6 +3204,9 @@ class SunWeatherCard extends HTMLElement {
     if (v == null) return '';
     if (attr === 'temperature' || attr === 'apparent_temperature' || attr === 'dew_point') {
       return `${this._fmtForecastTemp(v)}°`;
+    }
+    if (attr === 'precipitation') {
+      return this._fmtDetailVal(v, this._precipDecimals());
     }
     const pct = attr === 'humidity' || attr === 'precipitation_probability' || attr === 'cloud_coverage';
     const r = Math.round(v * 10) / 10;
@@ -3462,6 +3603,7 @@ const ALL_DETAILS = [
   ['wind_speed', 'Wind speed'],
   ['wind_bearing', 'Wind direction'],
   ['wind', 'Wind (speed + direction)'],
+  ['wind_full', 'Wind (speed + direction with text)'],
   ['precipitation', 'Precipitation (mm)'],
   ['precipitation_probability', 'Precip. probability'],
   ['sunrise', 'Sunrise'],
@@ -3512,7 +3654,7 @@ const GRAPH_ATTR_SHORT = {
 const DETAIL_ICONS = {
   humidity: 'mdi:water-percent', pressure: 'mdi:gauge',
   wind_speed: 'mdi:weather-windy', wind_bearing: 'mdi:compass-outline',
-  wind: 'mdi:weather-windy', precipitation: 'mdi:weather-rainy',
+  wind: 'mdi:weather-windy', wind_full: 'mdi:weather-windy', precipitation: 'mdi:weather-rainy',
   precipitation_probability: 'mdi:weather-pouring', sunrise: 'mdi:weather-sunset-up',
   sunset: 'mdi:weather-sunset-down', visibility: 'mdi:eye-outline',
   apparent_temperature: 'mdi:thermometer', cloud_coverage: 'mdi:cloud-percent-outline',
@@ -3526,6 +3668,9 @@ const EDITOR_I18N = {
     weather_entity: 'Weather entity',
     sun_entity: 'Sun entity (sunrise/sunset arc)',
     current_temp_entity: 'Current temperature — outdoor sensor (optional)',
+    summary_entity: 'Forecast summary — entity (optional)',
+    summary_attribute: 'Summary attribute',
+    summary_use_state: '— Use entity state —',
     appearance: 'Appearance',
     location: 'Location name (empty = automatic)',
     language: 'Language',
@@ -3547,6 +3692,7 @@ const EDITOR_I18N = {
     weather_background: 'Weather background', wb_none: 'None', wb_header: 'Header', wb_header_arc: 'Header + sun arc/bar', wb_full: 'Whole card',
     wb_inset: 'Weather background inset (px)',
     wb_animated: 'Animations',
+    wb_sky: 'Sky background',
     overlay: 'Overlay: lighter ⟵ none ⟶ darker',
     ov_lighter: 'Lighter', ov_zero: '0', ov_darker: 'Darker',
     forecast: 'Forecast',
@@ -3555,6 +3701,7 @@ const EDITOR_I18N = {
     daily_layout: 'Daily layout',
     dl_bars: 'Bars', dl_graph: 'Graph (lines)', dl_none: 'None', dl_compact: 'Compact',
     forecast_temp_decimals: 'Forecast temperature decimals', ftd_0: 'Integers (22°)', ftd_1: 'One decimal (22.4°)',
+    precipitation_decimals: 'Precipitation decimals', pd_0: 'Integer (3 mm)', pd_1: 'One decimal (3.1 mm)',
     color_by_value: 'Dynamic colour (bars & graph)',
     graph_precip_bars: 'Show precipitation as bars in the graph',
     forecast_attribute: 'Forecast attribute', ga_temperature: 'Temperature',
@@ -3595,7 +3742,7 @@ const EDITOR_I18N = {
     act_more_info: 'Entity info', act_navigate: 'Navigate', act_url: 'URL',
     act_perform: 'Perform action', act_toggle: 'Toggle', act_none: 'Nothing',
     det_humidity: 'Humidity', det_pressure: 'Pressure', det_wind_speed: 'Wind speed',
-    det_wind_bearing: 'Wind direction', det_wind: 'Wind (speed + direction)', det_precipitation: 'Precipitation (mm)',
+    det_wind_bearing: 'Wind direction', det_wind: 'Wind (speed + direction)', det_wind_full: 'Wind (speed + direction + text)', det_precipitation: 'Precipitation (mm)',
     det_precipitation_probability: 'Precip. probability', det_sunrise: 'Sunrise',
     det_sunset: 'Sunset', det_visibility: 'Visibility',
     det_apparent_temperature: 'Apparent temp.', det_cloud_coverage: 'Cloud coverage',
@@ -3606,6 +3753,9 @@ const EDITOR_I18N = {
     weather_entity: 'Entità meteo',
     sun_entity: 'Entità sole (arco alba/tramonto)',
     current_temp_entity: 'Temperatura attuale — sensore esterno (opzionale)',
+    summary_entity: 'Sommario previsione — entità (opzionale)',
+    summary_attribute: 'Attributo del sommario',
+    summary_use_state: '— Usa lo stato dell\'entità —',
     appearance: 'Aspetto',
     location: 'Nome località (vuoto = automatico)',
     language: 'Lingua',
@@ -3627,6 +3777,7 @@ const EDITOR_I18N = {
     weather_background: 'Sfondo meteo', wb_none: 'Nessuno', wb_header: 'Header', wb_header_arc: 'Header + arco/barra', wb_full: 'Tutta la card',
     wb_inset: 'Margine sfondo meteo (px)',
     wb_animated: 'Animazioni',
+    wb_sky: 'Sfondo cielo',
     overlay: 'Velo: più chiaro ⟵ niente ⟶ più scuro',
     ov_lighter: 'Chiaro', ov_zero: '0', ov_darker: 'Scuro',
     forecast: 'Previsioni',
@@ -3635,6 +3786,7 @@ const EDITOR_I18N = {
     daily_layout: 'Layout giornaliero',
     dl_bars: 'Barre', dl_graph: 'Grafico (linee)', dl_none: 'Nessuno', dl_compact: 'Compatto',
     forecast_temp_decimals: 'Decimali temperature previsioni', ftd_0: 'Interi (22°)', ftd_1: 'Un decimale (22.4°)',
+    precipitation_decimals: 'Decimali precipitazioni', pd_0: 'Intero (3 mm)', pd_1: 'Un decimale (3,1 mm)',
     color_by_value: 'Colore dinamico (barre e grafico)',
     graph_precip_bars: 'Mostra le precipitazioni come barre nel grafico',
     forecast_attribute: 'Attributo previsione', ga_temperature: 'Temperatura',
@@ -3675,7 +3827,7 @@ const EDITOR_I18N = {
     act_more_info: 'Info entità', act_navigate: 'Naviga', act_url: 'URL',
     act_perform: 'Esegui azione', act_toggle: 'Commuta', act_none: 'Niente',
     det_humidity: 'Umidità', det_pressure: 'Pressione', det_wind_speed: 'Velocità vento',
-    det_wind_bearing: 'Direzione vento', det_wind: 'Vento (velocità + direzione)', det_precipitation: 'Precipitazioni (mm)',
+    det_wind_bearing: 'Direzione vento', det_wind: 'Vento (velocità + direzione)', det_wind_full: 'Vento (velocità + direzione + testo)', det_precipitation: 'Precipitazioni (mm)',
     det_precipitation_probability: 'Prob. precipitazioni', det_sunrise: 'Alba',
     det_sunset: 'Tramonto', det_visibility: 'Visibilità',
     det_apparent_temperature: 'Temp. percepita', det_cloud_coverage: 'Copertura nuvolosa',
@@ -3686,6 +3838,9 @@ const EDITOR_I18N = {
     weather_entity: 'Wetter-Entität',
     sun_entity: 'Sonnen-Entität (Sonnenauf-/-untergangsbogen)',
     current_temp_entity: 'Aktuelle Temperatur — Außensensor (optional)',
+    summary_entity: 'Vorhersage-Zusammenfassung — Entität (optional)',
+    summary_attribute: 'Zusammenfassungs-Attribut',
+    summary_use_state: '— Status der Entität verwenden —',
     appearance: 'Darstellung',
     location: 'Ortsname (leer = automatisch)',
     language: 'Sprache',
@@ -3707,6 +3862,7 @@ const EDITOR_I18N = {
     weather_background: 'Wetter-Hintergrund', wb_none: 'Keiner', wb_header: 'Kopf', wb_header_arc: 'Kopf + Sonnenbogen/-leiste', wb_full: 'Ganze Karte',
     wb_inset: 'Wetter-Hintergrund Einzug (px)',
     wb_animated: 'Animationen',
+    wb_sky: 'Himmel-Hintergrund',
     overlay: 'Überlagerung: heller ⟵ keine ⟶ dunkler',
     ov_lighter: 'Heller', ov_zero: '0', ov_darker: 'Dunkler',
     forecast: 'Vorhersage',
@@ -3715,6 +3871,7 @@ const EDITOR_I18N = {
     daily_layout: 'Tages-Layout',
     dl_bars: 'Balken', dl_graph: 'Diagramm (Linien)', dl_none: 'Keine', dl_compact: 'Kompakt',
     forecast_temp_decimals: 'Nachkommastellen Vorhersagetemperatur', ftd_0: 'Ganzzahl (22°)', ftd_1: 'Eine Dezimalstelle (22,4°)',
+    precipitation_decimals: 'Nachkommastellen Niederschlag', pd_0: 'Ganzzahl (3 mm)', pd_1: 'Eine Dezimalstelle (3,1 mm)',
     color_by_value: 'Dynamische Farbe (Balken & Diagramm)',
     graph_precip_bars: 'Niederschlag als Balken im Diagramm anzeigen',
     forecast_attribute: 'Vorhersage-Attribut', ga_temperature: 'Temperatur',
@@ -3755,7 +3912,7 @@ const EDITOR_I18N = {
     act_more_info: 'Entitäts-Info', act_navigate: 'Navigieren', act_url: 'URL',
     act_perform: 'Aktion ausführen', act_toggle: 'Umschalten', act_none: 'Nichts',
     det_humidity: 'Luftfeuchtigkeit', det_pressure: 'Luftdruck', det_wind_speed: 'Windgeschwindigkeit',
-    det_wind_bearing: 'Windrichtung', det_wind: 'Wind (Geschwindigkeit + Richtung)', det_precipitation: 'Niederschlag (mm)',
+    det_wind_bearing: 'Windrichtung', det_wind: 'Wind (Geschwindigkeit + Richtung)', det_wind_full: 'Wind (Geschwindigkeit + Richtung + Text)', det_precipitation: 'Niederschlag (mm)',
     det_precipitation_probability: 'Niederschlagswahrsch.', det_sunrise: 'Sonnenaufgang',
     det_sunset: 'Sonnenuntergang', det_visibility: 'Sichtweite',
     det_apparent_temperature: 'Gefühlte Temp.', det_cloud_coverage: 'Bewölkung',
@@ -3766,6 +3923,9 @@ const EDITOR_I18N = {
     weather_entity: 'Weer-entiteit',
     sun_entity: 'Zon-entiteit (zonsopgang/-ondergang boog)',
     current_temp_entity: 'Huidige temperatuur — buitensensor (optioneel)',
+    summary_entity: 'Voorspellingssamenvatting — entiteit (optioneel)',
+    summary_attribute: 'Samenvattings-attribuut',
+    summary_use_state: '— Entiteitsstatus gebruiken —',
     appearance: 'Weergave',
     location: 'Locatienaam (leeg = automatisch)',
     language: 'Taal',
@@ -3787,6 +3947,7 @@ const EDITOR_I18N = {
     weather_background: 'Weer-achtergrond', wb_none: 'Geen', wb_header: 'Koptekst', wb_header_arc: 'Koptekst + zonneboog/-balk', wb_full: 'Hele kaart',
     wb_inset: 'Weer-achtergrond inspringing (px)',
     wb_animated: 'Animaties',
+    wb_sky: 'Hemelachtergrond',
     overlay: 'Overlay: lichter ⟵ geen ⟶ donkerder',
     ov_lighter: 'Lichter', ov_zero: '0', ov_darker: 'Donkerder',
     forecast: 'Voorspelling',
@@ -3795,6 +3956,7 @@ const EDITOR_I18N = {
     daily_layout: 'Dagelijkse layout',
     dl_bars: 'Balken', dl_graph: 'Grafiek (lijnen)', dl_none: 'Geen', dl_compact: 'Compact',
     forecast_temp_decimals: 'Decimalen voorspellingstemperatuur', ftd_0: 'Geheel (22°)', ftd_1: 'Één decimaal (22,4°)',
+    precipitation_decimals: 'Decimalen neerslag', pd_0: 'Geheel (3 mm)', pd_1: 'Één decimaal (3,1 mm)',
     color_by_value: 'Dynamische kleur (balk & grafiek)',
     graph_precip_bars: 'Neerslag als balken in de grafiek tonen',
     forecast_attribute: 'Voorspellingsattribuut', ga_temperature: 'Temperatuur',
@@ -3835,7 +3997,7 @@ const EDITOR_I18N = {
     act_more_info: 'Entiteit-info', act_navigate: 'Navigeren', act_url: 'URL',
     act_perform: 'Actie uitvoeren', act_toggle: 'Omschakelen', act_none: 'Niets',
     det_humidity: 'Luchtvochtigheid', det_pressure: 'Luchtdruk', det_wind_speed: 'Windsnelheid',
-    det_wind_bearing: 'Windrichting', det_wind: 'Wind (snelheid + richting)', det_precipitation: 'Neerslag (mm)',
+    det_wind_bearing: 'Windrichting', det_wind: 'Wind (snelheid + richting)', det_wind_full: 'Wind (snelheid + richting + tekst)', det_precipitation: 'Neerslag (mm)',
     det_precipitation_probability: 'Kans op neerslag', det_sunrise: 'Zonsopgang',
     det_sunset: 'Zonsondergang', det_visibility: 'Zicht',
     det_apparent_temperature: 'Gevoelstemperatuur', det_cloud_coverage: 'Bewolking',
@@ -3846,6 +4008,9 @@ const EDITOR_I18N = {
     weather_entity: 'Entité météorologique',
     sun_entity: 'Entité solaire (arc du lever/coucher du soleil)',
     current_temp_entity: 'Température actuelle — capteur extérieur (optionnel)',
+    summary_entity: 'Résumé des prévisions — entité (optionnel)',
+    summary_attribute: 'Attribut du résumé',
+    summary_use_state: '— Utiliser l\'état de l\'entité —',
     appearance: 'Apparence',
     location: 'Nom du lieu (vide = automatique)',
     language: 'Langue',
@@ -3867,6 +4032,7 @@ const EDITOR_I18N = {
     weather_background: 'Fond météo', wb_none: 'Aucun', wb_header: 'En-tête', wb_header_arc: 'En-tête + arc/barre solaire', wb_full: 'Toute la carte',
     wb_inset: 'Marge du fond météo (px)',
     wb_animated: 'Animations',
+    wb_sky: 'Fond du ciel',
     overlay: 'Superposition : plus clair ⟵ aucun ⟶ plus foncé',
     ov_lighter: 'Plus clair', ov_zero: '0', ov_darker: 'Plus foncé',
     forecast: 'Prévision',
@@ -3875,6 +4041,7 @@ const EDITOR_I18N = {
     daily_layout: 'Disposition quotidienne',
     dl_bars: 'Barres', dl_graph: 'Graphique (lignes)', dl_none: 'Aucun', dl_compact: 'Compact',
     forecast_temp_decimals: 'Décimales des températures de prévision', ftd_0: 'Entier (22°)', ftd_1: 'Une décimale (22,4°)',
+    precipitation_decimals: 'Décimales des précipitations', pd_0: 'Entier (3 mm)', pd_1: 'Une décimale (3,1 mm)',
     color_by_value: 'Couleur dynamique (barres & graphique)',
     graph_precip_bars: 'Afficher les précipitations en barres dans le graphique',
     forecast_attribute: 'Attribut de prévision', ga_temperature: 'Température',
@@ -3915,7 +4082,7 @@ const EDITOR_I18N = {
     act_more_info: "Informations sur l'entité", act_navigate: 'Naviguer', act_url: 'URL',
     act_perform: "Effectuer l'action", act_toggle: 'Basculer', act_none: 'Ne rien faire',
     det_humidity: 'Humidité', det_pressure: 'Pression', det_wind_speed: 'Vitesse du vent',
-    det_wind_bearing: 'Direction du vent', det_wind: 'Vent (vitesse + direction)', det_precipitation: 'Précipitation (mm)',
+    det_wind_bearing: 'Direction du vent', det_wind: 'Vent (vitesse + direction)', det_wind_full: 'Vent (vitesse + direction + texte)', det_precipitation: 'Précipitation (mm)',
     det_precipitation_probability: 'Probabilité de précipitation', det_sunrise: 'Lever du soleil',
     det_sunset: 'Coucher du soleil', det_visibility: 'Visibilité',
     det_apparent_temperature: 'Température ressentie', det_cloud_coverage: 'Couverture nuageuse',
@@ -3926,6 +4093,9 @@ const EDITOR_I18N = {
     weather_entity: 'Encja pogodowa',
     sun_entity: 'Encja słońca (łuk wschodu/zachodu słońca)',
     current_temp_entity: 'Aktualna temperatura — czujnik zewnętrzny (opcjonalnie)',
+    summary_entity: 'Podsumowanie prognozy — encja (opcjonalnie)',
+    summary_attribute: 'Atrybut podsumowania',
+    summary_use_state: '— Użyj stanu encji —',
     appearance: 'Wygląd',
     location: 'Nazwa lokalizacji (puste = automatycznie)',
     language: 'Język',
@@ -3947,6 +4117,7 @@ const EDITOR_I18N = {
     weather_background: 'Tło pogodowe', wb_none: 'Brak', wb_header: 'Nagłówek', wb_header_arc: 'Nagłówek + łuk/pasek słońca', wb_full: 'Cała karta',
     wb_inset: 'Margines tła pogodowego (px)',
     wb_animated: 'Animacje',
+    wb_sky: 'Tło nieba',
     overlay: 'Nakładka: jaśniej ⟵ brak ⟶ ciemniej',
     ov_lighter: 'Jaśniej', ov_zero: '0', ov_darker: 'Ciemniej',
     forecast: 'Prognoza',
@@ -3955,6 +4126,7 @@ const EDITOR_I18N = {
     daily_layout: 'Układ prognozy dziennej',
     dl_bars: 'Słupki', dl_graph: 'Wykres (linie)', dl_none: 'Brak', dl_compact: 'Kompaktowy',
     forecast_temp_decimals: 'Dziesiętne temperatury prognozy', ftd_0: 'Całkowite (22°)', ftd_1: 'Jeden dziesiętny (22,4°)',
+    precipitation_decimals: 'Dziesiętne opadów', pd_0: 'Całkowita (3 mm)', pd_1: 'Jeden dziesiętny (3,1 mm)',
     color_by_value: 'Kolor dynamiczny (słupki i wykres)',
     graph_precip_bars: 'Pokaż opady jako słupki na wykresie',
     forecast_attribute: 'Atrybut prognozy', ga_temperature: 'Temperatura',
@@ -3995,7 +4167,7 @@ const EDITOR_I18N = {
     act_more_info: 'Informacje o encji', act_navigate: 'Przejdź', act_url: 'URL',
     act_perform: 'Wykonaj akcję', act_toggle: 'Przełącz', act_none: 'Nie rób nic',
     det_humidity: 'Wilgotność', det_pressure: 'Ciśnienie', det_wind_speed: 'Prędkość wiatru',
-    det_wind_bearing: 'Kierunek wiatru', det_wind: 'Wiatr (prędkość + kierunek)', det_precipitation: 'Opady (mm)',
+    det_wind_bearing: 'Kierunek wiatru', det_wind: 'Wiatr (prędkość + kierunek)', det_wind_full: 'Wiatr (prędkość + kierunek + tekst)', det_precipitation: 'Opady (mm)',
     det_precipitation_probability: 'Prawdopodobieństwo opadów', det_sunrise: 'Wschód słońca',
     det_sunset: 'Zachód słońca', det_visibility: 'Widoczność',
     det_apparent_temperature: 'Temperatura odczuwalna', det_cloud_coverage: 'Zachmurzenie',
@@ -4006,6 +4178,9 @@ const EDITOR_I18N = {
     weather_entity: 'Väderentitet',
     sun_entity: 'Solentitet (båge för soluppgång/solnedgång)',
     current_temp_entity: 'Aktuell temperatur — utomhussensor (valfritt)',
+    summary_entity: 'Prognossammanfattning — entitet (valfritt)',
+    summary_attribute: 'Sammanfattningsattribut',
+    summary_use_state: '— Använd entitetens tillstånd —',
     appearance: 'Utseende',
     location: 'Platsnamn (tomt = automatiskt)',
     language: 'Språk',
@@ -4027,6 +4202,7 @@ const EDITOR_I18N = {
     weather_background: 'Väderbakgrund', wb_none: 'Ingen', wb_header: 'Rubrik', wb_header_arc: 'Rubrik + solbåge/-stapel', wb_full: 'Hela kortet',
     wb_inset: 'Väderbakgrund marginal (px)',
     wb_animated: 'Animationer',
+    wb_sky: 'Himmelsbakgrund',
     overlay: 'Överlägg: ljusare ⟵ inget ⟶ mörkare',
     ov_lighter: 'Ljusare', ov_zero: '0', ov_darker: 'Mörkare',
     forecast: 'Prognos',
@@ -4035,6 +4211,7 @@ const EDITOR_I18N = {
     daily_layout: 'Daglig layout',
     dl_bars: 'Staplar', dl_graph: 'Graf (linjer)', dl_none: 'Ingen', dl_compact: 'Kompakt',
     forecast_temp_decimals: 'Decimaler för prognostemperatur', ftd_0: 'Heltal (22°)', ftd_1: 'En decimal (22,4°)',
+    precipitation_decimals: 'Decimaler för nederbörd', pd_0: 'Heltal (3 mm)', pd_1: 'En decimal (3,1 mm)',
     color_by_value: 'Dynamisk färg (staplar & graf)',
     graph_precip_bars: 'Visa nederbörd som staplar i grafen',
     forecast_attribute: 'Prognosattribut', ga_temperature: 'Temperatur',
@@ -4075,7 +4252,7 @@ const EDITOR_I18N = {
     act_more_info: 'Entitetsinfo', act_navigate: 'Navigera', act_url: 'URL',
     act_perform: 'Utför åtgärd', act_toggle: 'Växla', act_none: 'Ingenting',
     det_humidity: 'Luftfuktighet', det_pressure: 'Lufttryck', det_wind_speed: 'Vindhastighet',
-    det_wind_bearing: 'Vindriktning', det_wind: 'Vind (hastighet + riktning)', det_precipitation: 'Nederbörd (mm)',
+    det_wind_bearing: 'Vindriktning', det_wind: 'Vind (hastighet + riktning)', det_wind_full: 'Vind (hastighet + riktning + text)', det_precipitation: 'Nederbörd (mm)',
     det_precipitation_probability: 'Sannolikhet nederbörd', det_sunrise: 'Soluppgång',
     det_sunset: 'Solnedgång', det_visibility: 'Sikt',
     det_apparent_temperature: 'Känns som', det_cloud_coverage: 'Molnighet',
@@ -4086,6 +4263,9 @@ const EDITOR_I18N = {
     weather_entity: 'Entidade meteorológica',
     sun_entity: 'Entidade do sol (arco nascer/pôr do sol)',
     current_temp_entity: 'Temperatura atual — sensor exterior (opcional)',
+    summary_entity: 'Resumo da previsão — entidade (opcional)',
+    summary_attribute: 'Atributo do resumo',
+    summary_use_state: '— Usar o estado da entidade —',
     appearance: 'Aparência',
     location: 'Nome da localização (vazio = automático)',
     language: 'Idioma',
@@ -4107,6 +4287,7 @@ const EDITOR_I18N = {
     weather_background: 'Fundo meteorológico', wb_none: 'Nenhum', wb_header: 'Cabeçalho', wb_header_arc: 'Cabeçalho + arco/barra do sol', wb_full: 'Cartão inteiro',
     wb_inset: 'Margem do fundo meteorológico (px)',
     wb_animated: 'Animações',
+    wb_sky: 'Fundo do céu',
     overlay: 'Sobreposição: mais clara ⟵ nenhuma ⟶ mais escura',
     ov_lighter: 'Mais clara', ov_zero: '0', ov_darker: 'Mais escura',
     forecast: 'Previsão',
@@ -4115,6 +4296,7 @@ const EDITOR_I18N = {
     daily_layout: 'Disposição diária',
     dl_bars: 'Barras', dl_graph: 'Gráfico (linhas)', dl_none: 'Nenhum', dl_compact: 'Compacto',
     forecast_temp_decimals: 'Casas decimais da temperatura prevista', ftd_0: 'Inteiros (22°)', ftd_1: 'Uma casa decimal (22,4°)',
+    precipitation_decimals: 'Casas decimais da precipitação', pd_0: 'Inteiro (3 mm)', pd_1: 'Uma casa decimal (3,1 mm)',
     color_by_value: 'Cor dinâmica (barras e gráfico)',
     graph_precip_bars: 'Mostrar precipitação como barras no gráfico',
     forecast_attribute: 'Atributo da previsão', ga_temperature: 'Temperatura',
@@ -4155,7 +4337,7 @@ const EDITOR_I18N = {
     act_more_info: 'Informação da entidade', act_navigate: 'Navegar', act_url: 'URL',
     act_perform: 'Executar ação', act_toggle: 'Alternar', act_none: 'Nada',
     det_humidity: 'Humidade', det_pressure: 'Pressão', det_wind_speed: 'Velocidade do vento',
-    det_wind_bearing: 'Direção do vento', det_wind: 'Vento (velocidade + direção)', det_precipitation: 'Precipitação (mm)',
+    det_wind_bearing: 'Direção do vento', det_wind: 'Vento (velocidade + direção)', det_wind_full: 'Vento (velocidade + direção + texto)', det_precipitation: 'Precipitação (mm)',
     det_precipitation_probability: 'Probabilidade de precipitação', det_sunrise: 'Nascer do sol',
     det_sunset: 'Pôr do sol', det_visibility: 'Visibilidade',
     det_apparent_temperature: 'Sensação térmica', det_cloud_coverage: 'Nebulosidade',
@@ -4166,6 +4348,9 @@ const EDITOR_I18N = {
     weather_entity: 'Сущность погоды',
     sun_entity: 'Сущность солнца (дуга восхода/заката)',
     current_temp_entity: 'Текущая температура — внешний датчик (опционально)',
+    summary_entity: 'Сводка прогноза — объект (опционально)',
+    summary_attribute: 'Атрибут сводки',
+    summary_use_state: '— Использовать состояние объекта —',
     appearance: 'Внешний вид',
     location: 'Название местоположения (пусто = автоматически)',
     language: 'Язык',
@@ -4184,6 +4369,7 @@ const EDITOR_I18N = {
     weather_background: 'Погодный фон', wb_none: 'Нет', wb_header: 'Шапка', wb_header_arc: 'Шапка + дуга солнца', wb_full: 'Вся карточка',
     wb_inset: 'Отступ погодного фона (px)',
     wb_animated: 'Анимация',
+    wb_sky: 'Фон неба',
     background_image: 'Фоновое изображение (URL или путь /local/…)',
     background_css: 'Цвет / градиент фона (CSS)',
     light_text: 'Светлый текст (для тёмного фона)',
@@ -4195,6 +4381,7 @@ const EDITOR_I18N = {
     daily_layout: 'Вид прогноза по дням',
     dl_bars: 'Полосы', dl_graph: 'График (линии)', dl_none: 'Нет', dl_compact: 'Компактный',
     forecast_temp_decimals: 'Десятичные знаки температуры прогноза', ftd_0: 'Целое (22°)', ftd_1: 'Один знак (22,4°)',
+    precipitation_decimals: 'Десятичные знаки осадков', pd_0: 'Целое (3 мм)', pd_1: 'Один знак (3,1 мм)',
     color_by_value: 'Динамический цвет (полосы и график)',
     graph_precip_bars: 'Показывать осадки столбиками на графике',
     forecast_attribute: 'Атрибут прогноза', ga_temperature: 'Температура',
@@ -4235,7 +4422,7 @@ const EDITOR_I18N = {
     act_more_info: 'Информация о сущности', act_navigate: 'Перейти', act_url: 'URL',
     act_perform: 'Выполнить действие', act_toggle: 'Переключить', act_none: 'Ничего',
     det_humidity: 'Влажность', det_pressure: 'Давление', det_wind_speed: 'Скорость ветра',
-    det_wind_bearing: 'Направление ветра', det_wind: 'Ветер (скорость + направление)', det_precipitation: 'Осадки (мм)',
+    det_wind_bearing: 'Направление ветра', det_wind: 'Ветер (скорость + направление)', det_wind_full: 'Ветер (скорость + направление + текст)', det_precipitation: 'Осадки (мм)',
     det_precipitation_probability: 'Вероятность осадков', det_sunrise: 'Восход',
     det_sunset: 'Закат', det_visibility: 'Видимость',
     det_apparent_temperature: 'Ощущаемая темп.', det_cloud_coverage: 'Облачность',
@@ -4246,6 +4433,9 @@ const EDITOR_I18N = {
     weather_entity: 'Entita počasia',
     sun_entity: 'Entita slnka (oblúk východu/západu)',
     current_temp_entity: 'Aktuálna teplota — vonkajší senzor (voliteľné)',
+    summary_entity: 'Súhrn predpovede — entita (voliteľné)',
+    summary_attribute: 'Atribút súhrnu',
+    summary_use_state: '— Použiť stav entity —',
     appearance: 'Vzhľad',
     location: 'Názov miesta (prázdne = automaticky)',
     language: 'Jazyk',
@@ -4267,6 +4457,7 @@ const EDITOR_I18N = {
     weather_background: 'Pozadie počasia', wb_none: 'Žiadne', wb_header: 'Hlavička', wb_header_arc: 'Hlavička + oblúk/pruh', wb_full: 'Celá karta',
     wb_inset: 'Odsadenie pozadia počasia (px)',
     wb_animated: 'Animácie',
+    wb_sky: 'Pozadie oblohy',
     overlay: 'Prekrytie: svetlejšie ⟵ žiadne ⟶ tmavšie',
     ov_lighter: 'Svetlejšie', ov_zero: '0', ov_darker: 'Tmavšie',
     forecast: 'Predpoveď',
@@ -4275,6 +4466,7 @@ const EDITOR_I18N = {
     daily_layout: 'Rozloženie dennej predpovede',
     dl_bars: 'Pruhy', dl_graph: 'Graf (čiary)', dl_none: 'Žiadne', dl_compact: 'Kompaktné',
     forecast_temp_decimals: 'Desatinné miesta teploty predpovede', ftd_0: 'Celé čísla (22°)', ftd_1: 'Jedno desatinné miesto (22,4°)',
+    precipitation_decimals: 'Desatinné miesta zrážok', pd_0: 'Celé (3 mm)', pd_1: 'Jedno desatinné miesto (3,1 mm)',
     color_by_value: 'Dynamická farba (pruhy a graf)',
     graph_precip_bars: 'Zobraziť zrážky ako pruhy v grafe',
     forecast_attribute: 'Atribút predpovede', ga_temperature: 'Teplota',
@@ -4315,7 +4507,7 @@ const EDITOR_I18N = {
     act_more_info: 'Informácie o entite', act_navigate: 'Prejsť', act_url: 'URL',
     act_perform: 'Vykonať akciu', act_toggle: 'Prepnúť', act_none: 'Nič',
     det_humidity: 'Vlhkosť', det_pressure: 'Tlak', det_wind_speed: 'Rýchlosť vetra',
-    det_wind_bearing: 'Smer vetra', det_wind: 'Vietor (rýchlosť + smer)', det_precipitation: 'Zrážky (mm)',
+    det_wind_bearing: 'Smer vetra', det_wind: 'Vietor (rýchlosť + smer)', det_wind_full: 'Vietor (rýchlosť + smer + text)', det_precipitation: 'Zrážky (mm)',
     det_precipitation_probability: 'Pravdepodobnosť zrážok', det_sunrise: 'Východ slnka',
     det_sunset: 'Západ slnka', det_visibility: 'Viditeľnosť',
     det_apparent_temperature: 'Pocitová tepl.', det_cloud_coverage: 'Oblačnosť',
@@ -4393,26 +4585,72 @@ class SunWeatherCardEditor extends HTMLElement {
 
     const form = document.createElement('ha-form');
     form.hass = this._hass;
+    // Costruisce la lista opzioni per summary_attribute dagli attributi
+    // STRINGA (non vuoti) dell'entita' selezionata in summary_entity.
+    // La prima opzione '' significa "usa lo state dell'entita'".
+    // Blacklist: esclude attributi "amministrativi" mai utili come sommario
+    // (unita' di misura, nome, copyright, meta HA).
+    const SUMMARY_ATTR_BLACKLIST = new Set([
+      'friendly_name', 'attribution', 'icon', 'entity_picture',
+      'device_class', 'state_class', 'unit_of_measurement',
+      'supported_features', 'assumed_state', 'restored', 'editable',
+    ]);
+    const buildSummaryAttrOpts = (sEid) => {
+      const opts = [{ value: '', label: this.t('summary_use_state') }];
+      const st = (sEid && this._hass && this._hass.states[sEid]) || null;
+      if (st && st.attributes) {
+        for (const [k, v] of Object.entries(st.attributes)) {
+          if (typeof v !== 'string' || !v.trim()) continue;
+          if (SUMMARY_ATTR_BLACKLIST.has(k)) continue;
+          if (k.endsWith('_unit')) continue;
+          opts.push({ value: k, label: k });
+        }
+      }
+      return opts;
+    };
+    const buildSchema = () => {
+      const sEid = form.data.summary_entity || '';
+      return [
+        { name: 'entity', selector: { entity: { domain: 'weather' } } },
+        { name: 'sun_entity', selector: { entity: { domain: 'sun' } } },
+        { name: 'current_temp_entity', selector: { entity: { domain: ['sensor', 'weather', 'input_number'] } } },
+        { name: 'summary_entity', selector: { entity: {} } },
+        ...(sEid ? [{ name: 'summary_attribute', selector: { select: { mode: 'dropdown', options: buildSummaryAttrOpts(sEid) } } }] : []),
+      ];
+    };
     form.data = {
       entity: this._config.entity || '',
       sun_entity: this._config.sun_entity || 'sun.sun',
       current_temp_entity: this._config.current_temp_entity || '',
+      summary_entity: this._config.summary_entity || '',
+      summary_attribute: this._config.summary_attribute || '',
     };
-    form.schema = [
-      { name: 'entity', selector: { entity: { domain: 'weather' } } },
-      { name: 'sun_entity', selector: { entity: { domain: 'sun' } } },
-      { name: 'current_temp_entity', selector: { entity: { domain: ['sensor', 'weather', 'input_number'] } } },
-    ];
+    form.schema = buildSchema();
     form.computeLabel = (s) =>
       s.name === 'entity' ? this.t('weather_entity')
       : s.name === 'sun_entity' ? this.t('sun_entity')
+      : s.name === 'summary_entity' ? this.t('summary_entity')
+      : s.name === 'summary_attribute' ? this.t('summary_attribute')
       : this.t('current_temp_entity');
     form.addEventListener('value-changed', (e) => {
       const v = e.detail.value || {};
       const prevEntity = this._config.entity;
+      const prevSummaryEntity = this._config.summary_entity || '';
+      const newSummaryEntity = v.summary_entity || '';
       this._set('entity', v.entity);
       this._set('sun_entity', v.sun_entity);
       this._set('current_temp_entity', v.current_temp_entity || undefined);
+      // summary_entity: salva (undefined = non in config)
+      this._set('summary_entity', newSummaryEntity ? newSummaryEntity : undefined);
+      // Se l'entita' sommario e' cambiata, azzera l'attributo e rigenera lo schema
+      // cosi' il dropdown attributi riflette la nuova entita'.
+      if (newSummaryEntity !== prevSummaryEntity) {
+        this._set('summary_attribute', undefined);
+        form.data = { ...form.data, summary_entity: newSummaryEntity, summary_attribute: '' };
+        form.schema = buildSchema();
+      } else {
+        this._set('summary_attribute', (v.summary_attribute && v.summary_attribute.trim()) ? v.summary_attribute.trim() : undefined);
+      }
       // entita' meteo cambiata -> ricarica gli attributi disponibili del grafico
       if (v.entity && v.entity !== prevEntity) {
         this._graphAttrsFetched = false;
@@ -4527,6 +4765,7 @@ class SunWeatherCardEditor extends HTMLElement {
       weather_background: c.weather_background || 'none',
       weather_background_inset: c.weather_background_inset || 0,
       weather_background_animated: c.weather_background_animated === true,
+      weather_background_sky: c.weather_background_sky !== false,
       transparent: c.transparent === true,
       background_image: c.background_image || '',
       background_css: c.background_css || '',
@@ -4541,6 +4780,7 @@ class SunWeatherCardEditor extends HTMLElement {
       ] } } },
       { name: 'weather_background_inset', selector: { number: { min: 0, max: 40, step: 1, mode: 'box' } } },
       { name: 'weather_background_animated', selector: { boolean: {} } },
+      { name: 'weather_background_sky', selector: { boolean: {} } },
       { name: 'transparent', selector: { boolean: {} } },
       { name: 'background_image', selector: { text: {} } },
       { name: 'background_css', selector: { text: {} } },
@@ -4550,6 +4790,7 @@ class SunWeatherCardEditor extends HTMLElement {
       weather_background: this.t('weather_background'),
       weather_background_inset: this.t('wb_inset'),
       weather_background_animated: this.t('wb_animated'),
+      weather_background_sky: this.t('wb_sky'),
       transparent: this.t('transparent'),
       background_image: this.t('background_image'),
       background_css: this.t('background_css'),
@@ -4561,6 +4802,7 @@ class SunWeatherCardEditor extends HTMLElement {
       this._set('weather_background', (v.weather_background && v.weather_background !== 'none') ? v.weather_background : undefined);
       this._set('weather_background_inset', Number(v.weather_background_inset) > 0 ? Number(v.weather_background_inset) : undefined);
       this._set('weather_background_animated', v.weather_background_animated === true ? true : undefined);
+      this._set('weather_background_sky', v.weather_background_sky === false ? false : undefined);
       // transparent e light_text spenti di default -> salva solo se true
       this._set('transparent', v.transparent === true ? true : undefined);
       this._set('background_image', v.background_image || undefined);
@@ -4590,6 +4832,7 @@ class SunWeatherCardEditor extends HTMLElement {
       forecast_type: c.forecast_type || 'daily',
       forecast_layout: c.forecast_layout || 'bars',
       forecast_temp_decimals: c.forecast_temp_decimals ?? 0,
+      precipitation_decimals: c.precipitation_decimals ?? 0,
       // valore effettivo del toggle colore (onora il vecchio graph_color_by_temp)
       color_by_value: (typeof c.color_by_value === 'boolean') ? c.color_by_value
         : (typeof c.graph_color_by_temp === 'boolean' ? c.graph_color_by_temp : true),
@@ -4656,6 +4899,10 @@ class SunWeatherCardEditor extends HTMLElement {
         { name: 'forecast_days', selector: num(1, 15) },
         { name: 'forecast_hours', selector: num(1, 48) },
         { name: 'show_forecast_precipitation', selector: { boolean: {} } },
+        { name: 'precipitation_decimals', selector: sel([
+          { value: 0, label: this.t('pd_0') },
+          { value: 1, label: this.t('pd_1') },
+        ]) },
         // pioggia come barre: specifica del grafico a linee
         ...(isGraph ? [{ name: 'graph_precip_bars', selector: { boolean: {} } }] : []),
         { name: 'show_forecast_toggle', selector: { boolean: {} } },
@@ -4673,6 +4920,7 @@ class SunWeatherCardEditor extends HTMLElement {
       forecast_days: this.t('days_to_load'), forecast_hours: this.t('hours_to_load'),
       visible_rows: this.t('visible_rows'),
       show_forecast_precipitation: this.t('show_rain'),
+      precipitation_decimals: this.t('precipitation_decimals'),
       show_forecast_toggle: this.t('show_toggle'),
     };
     form.computeLabel = (s) => labels[s.name] || s.name;
@@ -4685,6 +4933,7 @@ class SunWeatherCardEditor extends HTMLElement {
       this._set('forecast_type', v.forecast_type);
       this._set('forecast_layout', v.forecast_layout);
       this._set('forecast_temp_decimals', v.forecast_temp_decimals === 1 ? 1 : undefined);
+      this._set('precipitation_decimals', v.precipitation_decimals === 1 ? 1 : undefined);
       // colore per valore: default true (colorato) -> salva solo se false.
       // Migra via il vecchio graph_color_by_temp (lo rimuove).
       this._set('graph_color_by_temp', undefined);
@@ -4818,7 +5067,7 @@ class SunWeatherCardEditor extends HTMLElement {
   }
 
   _fillDetailsFormInner(mount, details) {
-    const numericAttrs = new Set(['humidity','pressure','wind_speed','wind',
+    const numericAttrs = new Set(['humidity','pressure','wind_speed','wind','wind_full',
       'precipitation','precipitation_probability','visibility','apparent_temperature',
       'cloud_coverage','uv_index','dew_point']);
     const usedKeys = new Set(details.map((d) => d.attribute));
