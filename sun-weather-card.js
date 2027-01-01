@@ -34,7 +34,7 @@ const CARD_VERSION = '1.16.0';
 
 // Lingue supportate: codice card -> locale usato per date/orari.
 const SUPPORTED_LANGS = {
-  it: 'it-IT', en: 'en-GB', de: 'de-DE', nl: 'nl-NL', fr: 'fr-FR', pl: 'pl-PL', sv: 'sv-SE', pt: 'pt-PT', ru: 'ru-RU', sk: 'sk-SK',
+  hu: 'hu-HU', it: 'it-IT', en: 'en-GB', de: 'de-DE', nl: 'nl-NL', fr: 'fr-FR', pl: 'pl-PL', sv: 'sv-SE', pt: 'pt-PT', ru: 'ru-RU', sk: 'sk-SK',
 };
 
 // Da un locale ('it-IT') o codice ('it') ricava il codice lingua supportato.
@@ -45,6 +45,15 @@ function langCode(loc) {
 }
 
 const CONDITION_LABELS = {
+  hu: {
+    'clear-night': 'Derült éjszaka',
+    'partlycloudy-night': 'Enyhén felhős éjszaka',
+    cloudy: 'Felhős', fog: 'Köd', hail: 'Jégeső', lightning: 'Zivatar',
+    'lightning-rainy': 'Zivatar esővel', partlycloudy: 'Részben felhős',
+    pouring: 'Heves eső', rainy: 'Esős', snowy: 'Havazás',
+    'snowy-rainy': 'Havas eső', sunny: 'Napos', windy: 'Szeles',
+    'windy-variant': 'Erős szél', exceptional: 'Rendkívüli időjárás',
+  },
   it: {
     'clear-night': 'Sereno',
     'partlycloudy-night': 'Parzialmente Nuvoloso',
@@ -228,6 +237,7 @@ const CONDITION_LABELS = {
 };
 
 const UI_LABELS = {
+  hu: { sunrise: 'napkelte', sunset: 'napnyugta', daily: 'Napi', hourly: 'Óránkénti', sunset_in: 'Napnyugta múlva', sunrise_in: 'Napkelte múlva', hm_join: ' ', no_data: 'Nincs elérhető adat' },
   it: { sunrise: 'alba', sunset: 'tramonto', daily: 'Giorni', hourly: 'Ore', sunset_in: 'Tramonto tra', sunrise_in: 'Alba tra', hm_join: ' e ', no_data: 'Dato non disponibile' },
   en: { sunrise: 'sunrise', sunset: 'sunset', daily: 'Daily', hourly: 'Hourly', sunset_in: 'Sunset in', sunrise_in: 'Sunrise in', hm_join: ' ', no_data: 'No data available' },
   de: { sunrise: 'Sonnenaufgang', sunset: 'Sonnenuntergang', daily: 'Tage', hourly: 'Stunden', sunset_in: 'Sonnenuntergang in', sunrise_in: 'Sonnenaufgang in', hm_join: ' und ', no_data: 'Keine Daten verfügbar' },
@@ -243,6 +253,7 @@ const UI_LABELS = {
 // Sigle bussola a 16 punti per lingua (le lettere cambiano: E/O in IT, E/W in EN...).
 // Una lingua senza voce qui ripiega automaticamente su 'en'.
 const WIND_DIRS = {
+  hu: ['É', 'ÉÉK', 'ÉK', 'KÉK', 'K', 'KDK', 'DK', 'DKD', 'D', 'DDNy', 'DNy', 'NyDNy', 'Ny', 'NyÉNy', 'ÉNy', 'ÉÉNy'],
   it: ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'],
   en: ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'],
   de: ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'],
@@ -3640,6 +3651,7 @@ const GRAPH_ATTR_LABEL_KEY = {
 };
 // Etichette CORTE per le chip in-card (lo spazio e' poco): localizzate.
 const GRAPH_ATTR_SHORT = {
+  hu: { temperature: 'Hőm.', apparent_temperature: 'Hőérzet', dew_point: 'Harmatp.', precipitation: 'Eső', precipitation_probability: 'Esély', humidity: 'Pára', pressure: 'Légny.', wind_speed: 'Szél', cloud_coverage: 'Felhő', uv_index: 'UV' },
   it: { temperature: 'Temp', apparent_temperature: 'Percepita', dew_point: 'Rugiada', precipitation: 'Pioggia', precipitation_probability: 'Prob. pioggia', humidity: 'Umidità', pressure: 'Pressione', wind_speed: 'Vento', cloud_coverage: 'Nuvole', uv_index: 'UV' },
   en: { temperature: 'Temp', apparent_temperature: 'Feels like', dew_point: 'Dew pt', precipitation: 'Rain', precipitation_probability: 'Rain prob.', humidity: 'Humidity', pressure: 'Pressure', wind_speed: 'Wind', cloud_coverage: 'Clouds', uv_index: 'UV' },
   de: { temperature: 'Temp', apparent_temperature: 'Gefühlt', dew_point: 'Taupunkt', precipitation: 'Regen', precipitation_probability: 'Regenw.', humidity: 'Feuchte', pressure: 'Druck', wind_speed: 'Wind', cloud_coverage: 'Wolken', uv_index: 'UV' },
@@ -3663,6 +3675,25 @@ const DETAIL_ICONS = {
 
 // Traduzioni dell'editor (it/en). L'editor segue la lingua di Home Assistant.
 const EDITOR_I18N = {
+  hu: {
+    entities: 'Entitások', weather_entity: 'Időjárás-entitás', sun_entity: 'Nap entitás (napkelte/napnyugta ív)',
+    current_temp_entity: 'Aktuális hőmérséklet – külső érzékelő (opcionális)', summary_entity: 'Előrejelzés összefoglaló entitás (opcionális)',
+    summary_attribute: 'Összefoglaló attribútuma', summary_use_state: '— Entitás állapotának használata —', appearance: 'Megjelenés',
+    location: 'Hely neve (üresen automatikus)', language: 'Nyelv', lang_system: 'Rendszer', lang_hu: 'Magyar', lang_it: 'Olasz', lang_en: 'Angol', lang_de: 'Német', lang_nl: 'Holland', lang_fr: 'Francia', lang_pl: 'Lengyel', lang_sv: 'Svéd', lang_pt: 'Portugál', lang_ru: 'Orosz', lang_sk: 'Szlovák',
+    time_format: 'Időformátum', tf_24: '24 órás', tf_12: '12 órás', show_time: 'Óra megjelenítése', show_date: 'Dátum megjelenítése', show_arc: 'Napív megjelenítése',
+    sun_style: 'Nap megjelenítése', ss_arc: 'Ív', ss_bar: 'Sáv', ss_none: 'Nincs', sun_countdown: 'Napkelte/napnyugta visszaszámlálás',
+    current_temp_decimals: 'Aktuális hőmérséklet tizedesjegyei', ctd_0: 'Egész szám (17°)', ctd_1: 'Egy tizedes (16,5°)', animated_icons: 'Animált ikonok',
+    transparent: 'Átlátszó háttér', background: 'Háttér', background_image: 'Háttérkép (URL vagy /local/… útvonal)', background_css: 'Háttérszín / színátmenet (CSS)', light_text: 'Világos szöveg (sötét háttérhez)',
+    weather_background: 'Időjárási háttér', wb_none: 'Nincs', wb_header: 'Fejléc', wb_header_arc: 'Fejléc + napív/sáv', wb_full: 'Teljes kártya', wb_inset: 'Időjárási háttér belső margója (px)', wb_animated: 'Animációk', wb_sky: 'Égbolt háttér',
+    overlay: 'Átfedés: világosabb ⟵ nincs ⟶ sötétebb', ov_lighter: 'Világosabb', ov_zero: '0', ov_darker: 'Sötétebb', forecast: 'Előrejelzés', forecast_type: 'Előrejelzés típusa', ft_daily: 'Napi', ft_hourly: 'Óránkénti',
+    daily_layout: 'Napi elrendezés', dl_bars: 'Sávok', dl_graph: 'Grafikon (vonalak)', dl_none: 'Nincs', dl_compact: 'Kompakt', forecast_temp_decimals: 'Előrejelzési hőmérséklet tizedesjegyei', ftd_0: 'Egész számok (22°)', ftd_1: 'Egy tizedes (22,4°)',
+    precipitation_decimals: 'Csapadék tizedesjegyei', pd_0: 'Egész szám (3 mm)', pd_1: 'Egy tizedes (3,1 mm)', color_by_value: 'Dinamikus színezés (sávok és grafikon)', graph_precip_bars: 'Csapadék megjelenítése oszlopként a grafikonon',
+    forecast_attribute: 'Előrejelzési attribútum', ga_temperature: 'Hőmérséklet', show_forecast_attribute_toggle: 'Attribútumválasztó megjelenítése a kártyán', forecast_attribute_toggle_style: 'Választó stílusa', gats_dropdown: 'Legördülő lista', gats_chips: 'Gombok', forecast_attributes: 'További választható attribútumok (az alapértelmezett mindig szerepel)',
+    days_to_load: 'Betöltendő napok', hours_to_load: 'Betöltendő órák', visible_rows: 'Látható napok (üres = mind)', show_rain: 'Napi csapadék megjelenítése (mm)', show_toggle: 'Napi/óránkénti váltó a kártyán', details: 'Részletek', details_hint: 'Attribútumok hozzáadása a részletekhez. A ▲▼ gombokkal rendezhet, a kukával törölhet.',
+    custom_sensors: 'Egyéni érzékelők', custom_sensors_hint: 'Bármely érzékelő-entitás megjeleníthető a részleteknél. Válasszon érzékelőt, és opcionálisan adjon meg nevet és ikont.', show_sensor_names: 'Érzékelőnevek megjelenítése', cs_fit_text: 'Szöveg igazítása', add_sensor: 'Érzékelő hozzáadása', cs_entity: 'Érzékelő entitás', cs_attribute: 'Attribútum (opcionális)', cs_pick: 'Érzékelő kiválasztása…', cs_name: 'Név (opcionális)', cs_name_ph: 'pl. Megbízhatóság', cs_icon: 'Ikon (opcionális)', cs_decimals: 'Tizedesjegyek (opcionális)', cs_title: 'Érzékelő', cs_remove: 'Eltávolítás', cs_empty: 'Még nincs egyéni érzékelő.', details_empty: 'Nincsenek részletek. Adjon hozzá attribútumokat lentebb.', all_added: '— mind hozzáadva —',
+    interaction: 'Működés', tap_behavior: 'Koppintás', hold_behavior: 'Hosszan nyomás', double_tap_behavior: 'Dupla koppintás', nav_path: 'Navigációs útvonal', url_label: 'URL', action_srv: 'Művelet (domain.service)', act_more_info: 'Entitás adatai', act_navigate: 'Navigálás', act_url: 'URL', act_perform: 'Művelet végrehajtása', act_toggle: 'Átkapcsolás', act_none: 'Nincs',
+    det_humidity: 'Páratartalom', det_pressure: 'Légnyomás', det_wind_speed: 'Szélsebesség', det_wind_bearing: 'Szélirány', det_wind: 'Szél (sebesség + irány)', det_wind_full: 'Szél (sebesség + irány + szöveg)', det_precipitation: 'Csapadék (mm)', det_precipitation_probability: 'Csapadék valószínűsége', det_sunrise: 'Napkelte', det_sunset: 'Napnyugta', det_visibility: 'Látótávolság', det_apparent_temperature: 'Hőérzet', det_cloud_coverage: 'Felhőzet', det_uv_index: 'UV-index', det_dew_point: 'Harmatpont',
+  },
   en: {
     entities: 'Entities',
     weather_entity: 'Weather entity',
@@ -4686,6 +4717,7 @@ class SunWeatherCardEditor extends HTMLElement {
       { name: 'location', selector: { text: {} } },
       { name: 'language', selector: sel([
         { value: 'system', label: this.t('lang_system') },
+        { value: 'hu', label: this.t('lang_hu') },
         { value: 'it', label: this.t('lang_it') },
         { value: 'en', label: this.t('lang_en') },
         { value: 'de', label: this.t('lang_de') },
